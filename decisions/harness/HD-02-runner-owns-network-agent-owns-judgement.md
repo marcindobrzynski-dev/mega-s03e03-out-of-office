@@ -7,4 +7,4 @@ The runner (a Node script) polls `GET /issues` every minute, posts the pickup co
 
 ## Consequences
 - The ship line format can never drift: the runner builds it from the verdict.
-- The production admin token is removed from `.dev.vars.example` before the first push and is never loaded by the runner.
+- The production admin token stays in `.dev.vars.example` as the starter shipped it (already pushed in `b1aac9a`; the owner accepts this because the token expires after one day). The runner never loads it, and the agent's prompt never contains it.
