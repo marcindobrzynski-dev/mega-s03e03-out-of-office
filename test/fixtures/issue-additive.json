@@ -1,0 +1,9 @@
+{
+  "n": 101,
+  "title": "Add GET /incidents/{id} returning one incident",
+  "body": "From support: when a customer quotes an incident id (e.g. INC-1234), the support console has to fetch the whole list and search it. Please add `GET /incidents/{id}` that returns that one incident with the same fields as in `GET /incidents`, and `404` with `{ \"error\": \"not found\" }` when the id does not exist. Nothing else needs to change.",
+  "openedAt": "2026-12-17T09:00:00.000Z",
+  "labels": [],
+  "closed": false,
+  "thread": []
+}
