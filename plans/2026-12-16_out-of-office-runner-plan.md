@@ -40,7 +40,7 @@ writes it would make. The starter is deployed.
    Verify: `structured_output` comes back and validates against the schema.
 2. ✅ Prompt building + skill wiring (`.claude/skills` linked to `.agents/skills`) — delegated.
    Verify: the prompt for a fixture issue contains the issue, thread and records; the link resolves.
-3. `npm install`, deploy the starter, record the live address — delegated.
+3. ✅ `npm install`, deploy the starter, record the live address — delegated.
    Verify: `GET <live>/incidents` answers over https.
 
 ### M2 — loop and delivery
