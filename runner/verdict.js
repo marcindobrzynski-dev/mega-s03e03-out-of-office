@@ -1,6 +1,7 @@
 // The only boundary between the runner and the agent.
 // The agent returns it as structured output; the runner validates it here before acting on it.
 import * as z from "zod";
+import { VERBS } from "./verbs.js";
 
 const LiveCheckSchema = z
   .object({
@@ -19,7 +20,7 @@ const LiveCheckSchema = z
 export const VerdictSchema = z
   .object({
     verb: z
-      .enum(["asked", "shipped", "declined", "closed", "waiting"])
+      .enum(VERBS)
       .describe("What happens to the issue. Becomes the ship line verb."),
     comment: z
       .string()
