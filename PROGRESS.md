@@ -9,7 +9,7 @@ Pointer file. The route is `plans/2026-12-16_out-of-office-runner-plan.md`; deci
 
 ## M2 — loop and delivery
 - [x] 4. State function `issues + shiplog -> action` — navigated
-- [ ] 5. Tracker client + ship line formatter — delegated
+- [x] 5. Tracker client + ship line formatter — delegated
 - [ ] 6. Delivery path: test, deploy, live check, commit — navigated
 - [ ] 7. Fake tracker + end-to-end run — delegated
 
@@ -22,8 +22,11 @@ Pointer file. The route is `plans/2026-12-16_out-of-office-runner-plan.md`; deci
 - Slice 2: accepted — `buildAgentPrompt({ issue, records })` in `runner/prompt.js`, sections as constants (persona, goal, working principles, skill pointer, data); no verbs or path literals in the prompt (schema/runner are the source); data in `<issue>`/`<records>`, records as `{ id, status, text }`; `.claude/skills` symlinked to `.agents/skills`; HD-03 adds `Skill` + `--setting-sources project` (without `Skill` no skills are visible). `npm test` 10/10; dry run on `issue-answered.json`: `shipped`, record 0007 `accepted`, structural liveCheck (R3 closed).
 - Slice 3: accepted — starter deployed unchanged (`npm run deploy`, version `fa4531fd`). Live address: https://sched-prod-api-production.marcindobrzynski-dev.workers.dev. `GET /nope` → 404 JSON over https; `GET /incidents` → 500/1101 (no `FEED_URL` in production) — healthy `/incidents` unverified, moved to slice 8.
 - Slice 4: accepted — `runner/state.js` `decideActions({ issues, shiplog }, { onInvalidLine })` -> `[{ n, action, reason }]` oldest first (`openedAt`, then `n`), `action` = `pickup | work | waitOwner | skip`; `runner/shipline.js` `parseShiplog` -> `Map<n, verb>`, newest line wins, unparseable lines to `onInvalidLine` (default stderr); `/answer` = owner comment matching `^\s*/answer\s+(\d+)\b`, newer than the agent's last entry; `closed` ignored, the ship line decides. TDD: red on missing modules, mutation (drop `by === "owner"`) caught; `npm test` 27/27.
+- Slice 5: accepted — `runner/verbs.js` `VERBS` imported by `verdict.js` and `shipline.js` (no verdict -> shipline import); `formatShipLine({ n, verb, live, risks })` throws on input outside the format, `live: true` for asked/declined/closed, or a risk not `#<n> <reader>` / containing `;` or a line break; risks joined with `"; "` (a prediction: AGENTS.md shows no separator); `runner/tracker.js` `createTrackerClient({ baseUrl, token, fetch })`, no retries, refusal -> `TrackerError { status, message }` (full message, raw body fallback), network errors pass through; `listIssues`/`listRecords` return the whole body, `getShiplog` the text; env (`TRACKER_URL`, `TRACKER_TOKEN`) read in the slice 6 entry point. Mutations caught: ✓/✗ swap, `;` allowed in risks, no `Authorization`, no `!response.ok` throw; `npm test` 37/37.
 
 ## Open
+- Slice 6: what the loop does when `formatShipLine` throws on a model risk (retry per HD-04 vs strip the risk vs `live: ✗`).
+- Slice 8 (unverified until the round): the real tracker answers refusals as JSON `message`; how the course parser splits several risks.
 - Loop (slice 6/7): pickups must not wait for a running `claude -p` (5-minute pickup rule); HD-04 "re-queue" vs oldest-first retry; who notices a `waiting` condition is met; print `waitOwner` as `❓ waiting for you: #N` (HD-07).
 - Slice 4 edge: an issue with a ship line but no agent thread entry gets `pickup` (plan order); should not happen since the runner comments first.
 - Push policy: may the runner push per-issue commits to `origin/main`?
@@ -33,4 +36,4 @@ Pointer file. The route is `plans/2026-12-16_out-of-office-runner-plan.md`; deci
 - Slice 8: `claude` login expired once during slice 1; decide `claude auth login` before the round vs `claude setup-token` + `CLAUDE_CODE_OAUTH_TOKEN`.
 
 ## Next
-Slice 5 — tracker client + ship line formatter (delegated, TDD); `formatShipLine` goes into `runner/shipline.js` next to `parseShiplog`.
+Slice 6 — delivery path: test, deploy, live check, commit (navigated); reads `TRACKER_URL`/`TRACKER_TOKEN` from `process.env`.
