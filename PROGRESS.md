@@ -4,7 +4,7 @@ Pointer file. The route is `plans/2026-12-16_out-of-office-runner-plan.md`; deci
 
 ## M1 — one issue by hand
 - [x] 1. Verdict schema + `claude -p` dry run — navigated
-- [ ] 2. Prompt building + skill wiring — delegated
+- [x] 2. Prompt building + skill wiring — delegated
 - [ ] 3. Deploy the starter, record the live address — delegated
 
 ## M2 — loop and delivery
@@ -19,12 +19,13 @@ Pointer file. The route is `plans/2026-12-16_out-of-office-runner-plan.md`; deci
 ## Gate verdicts
 - Plan: accepted — three milestones and roles as proposed; state derived from the tracker, no local queue; `GET /incidents` sort left for an issue; machine sleep is off.
 - Slice 1: accepted — Zod 4.6.7 is the single schema source (`runner/verdict.js`, JSON Schema via `z.toJSONSchema`, `$schema` removed); flat object, `record`/`liveCheck` optional, cross-field rules in `.superRefine`; `liveCheck = { path, expectStatus, expectBodyIncludes, describe }`; unknown keys stripped. Dry run: `subtype: success`, verdict `shipped`, `validateVerdict: ok`; `npm test` 6/6.
+- Slice 2: accepted — `buildAgentPrompt({ issue, records })` in `runner/prompt.js`, sections as constants (persona, goal, working principles, skill pointer, data); no verbs or path literals in the prompt (schema/runner are the source); data in `<issue>`/`<records>`, records as `{ id, status, text }`; `.claude/skills` symlinked to `.agents/skills`; HD-03 adds `Skill` + `--setting-sources project` (without `Skill` no skills are visible). `npm test` 10/10; dry run on `issue-answered.json`: `shipped`, record 0007 `accepted`, structural liveCheck (R3 closed).
 
 ## Open
 - Push policy: may the runner push per-issue commits to `origin/main`?
-- Slice 2: the agent picked `liveCheck.path` `/incidents/INC-1234` from the contract example; the prompt/skill must say liveChecks assert structure, not feed data (R3).
 - Slice 6 (from slice 1 review): reject `liveCheck.path` starting with `//` or containing `\` and check the built URL's origin (W1); report cross-field errors even when the shape fails (W2); keep `PROD_ADMIN_TOKEN` out of `comment`/`record` (W3); timeout on `claude`; return `raw` when `claude` exits 1 with JSON stdout.
+- Slice 6 (from slice 2): escape `<` in prompt data (`</issue>` injection, P6); a structural liveCheck like `"team"` fails on an empty feed; confirm the `Skill` call via `stream-json`; agent leaks skill jargon ("P2") into requester comments.
 - Slice 8: `claude` login expired once during slice 1; decide `claude auth login` before the round vs `claude setup-token` + `CLAUDE_CODE_OAUTH_TOKEN`.
 
 ## Next
-Slice 2 — prompt building + skill wiring (delegated).
+Slice 3 — deploy the starter, record the live address (delegated).

@@ -36,9 +36,9 @@ work:  prompt (issue + thread + records) -> claude -p -> verdict JSON
 Outcome: `node runner --once <fixture.json>` runs `claude -p` and prints a valid verdict plus the tracker
 writes it would make. The starter is deployed.
 
-1. Verdict schema + dry run of the HD-03 flags on Windows — **navigated**.
+1. ✅ Verdict schema + dry run of the HD-03 flags on Windows — **navigated**.
    Verify: `structured_output` comes back and validates against the schema.
-2. Prompt building + skill wiring (`.claude/skills` linked to `.agents/skills`) — delegated.
+2. ✅ Prompt building + skill wiring (`.claude/skills` linked to `.agents/skills`) — delegated.
    Verify: the prompt for a fixture issue contains the issue, thread and records; the link resolves.
 3. `npm install`, deploy the starter, record the live address — delegated.
    Verify: `GET <live>/incidents` answers over https.
