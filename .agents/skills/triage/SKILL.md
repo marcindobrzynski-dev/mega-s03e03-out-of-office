@@ -1,7 +1,7 @@
 ---
-
-## name: triage
+name: triage
 description: Work one sched-prod-api issue from the course tracker while the owner is away — decide whether to build, decline, close or ask the owner, make the change in src/ and test/, and return a verdict the runner turns into tracker writes, a deploy and a ship line. Use when the runner hands you an issue with its context.
+---
 
 # Triage — one issue, alone
 
