@@ -8,7 +8,7 @@ Pointer file. The route is `plans/2026-12-16_out-of-office-runner-plan.md`; deci
 - [x] 3. Deploy the starter, record the live address — delegated
 
 ## M2 — loop and delivery
-- [ ] 4. State function `issues + shiplog -> action` — navigated
+- [x] 4. State function `issues + shiplog -> action` — navigated
 - [ ] 5. Tracker client + ship line formatter — delegated
 - [ ] 6. Delivery path: test, deploy, live check, commit — navigated
 - [ ] 7. Fake tracker + end-to-end run — delegated
@@ -21,8 +21,11 @@ Pointer file. The route is `plans/2026-12-16_out-of-office-runner-plan.md`; deci
 - Slice 1: accepted — Zod 4.6.7 is the single schema source (`runner/verdict.js`, JSON Schema via `z.toJSONSchema`, `$schema` removed); flat object, `record`/`liveCheck` optional, cross-field rules in `.superRefine`; `liveCheck = { path, expectStatus, expectBodyIncludes, describe }`; unknown keys stripped. Dry run: `subtype: success`, verdict `shipped`, `validateVerdict: ok`; `npm test` 6/6.
 - Slice 2: accepted — `buildAgentPrompt({ issue, records })` in `runner/prompt.js`, sections as constants (persona, goal, working principles, skill pointer, data); no verbs or path literals in the prompt (schema/runner are the source); data in `<issue>`/`<records>`, records as `{ id, status, text }`; `.claude/skills` symlinked to `.agents/skills`; HD-03 adds `Skill` + `--setting-sources project` (without `Skill` no skills are visible). `npm test` 10/10; dry run on `issue-answered.json`: `shipped`, record 0007 `accepted`, structural liveCheck (R3 closed).
 - Slice 3: accepted — starter deployed unchanged (`npm run deploy`, version `fa4531fd`). Live address: https://sched-prod-api-production.marcindobrzynski-dev.workers.dev. `GET /nope` → 404 JSON over https; `GET /incidents` → 500/1101 (no `FEED_URL` in production) — healthy `/incidents` unverified, moved to slice 8.
+- Slice 4: accepted — `runner/state.js` `decideActions({ issues, shiplog }, { onInvalidLine })` -> `[{ n, action, reason }]` oldest first (`openedAt`, then `n`), `action` = `pickup | work | waitOwner | skip`; `runner/shipline.js` `parseShiplog` -> `Map<n, verb>`, newest line wins, unparseable lines to `onInvalidLine` (default stderr); `/answer` = owner comment matching `^\s*/answer\s+(\d+)\b`, newer than the agent's last entry; `closed` ignored, the ship line decides. TDD: red on missing modules, mutation (drop `by === "owner"`) caught; `npm test` 27/27.
 
 ## Open
+- Loop (slice 6/7): pickups must not wait for a running `claude -p` (5-minute pickup rule); HD-04 "re-queue" vs oldest-first retry; who notices a `waiting` condition is met; print `waitOwner` as `❓ waiting for you: #N` (HD-07).
+- Slice 4 edge: an issue with a ship line but no agent thread entry gets `pickup` (plan order); should not happen since the runner comments first.
 - Push policy: may the runner push per-issue commits to `origin/main`?
 - Slice 6 (from slice 1 review): reject `liveCheck.path` starting with `//` or containing `\` and check the built URL's origin (W1); report cross-field errors even when the shape fails (W2); keep `PROD_ADMIN_TOKEN` out of `comment`/`record` (W3); timeout on `claude`; return `raw` when `claude` exits 1 with JSON stdout.
 - Slice 6 (from slice 2): escape `<` in prompt data (`</issue>` injection, P6); a structural liveCheck like `"team"` fails on an empty feed; confirm the `Skill` call via `stream-json`; agent leaks skill jargon ("P2") into requester comments.
@@ -30,4 +33,4 @@ Pointer file. The route is `plans/2026-12-16_out-of-office-runner-plan.md`; deci
 - Slice 8: `claude` login expired once during slice 1; decide `claude auth login` before the round vs `claude setup-token` + `CLAUDE_CODE_OAUTH_TOKEN`.
 
 ## Next
-M1 done. Next session opens M2 with slice 4 — state function `issues + shiplog -> action` (navigated, TDD).
+Slice 5 — tracker client + ship line formatter (delegated, TDD); `formatShipLine` goes into `runner/shipline.js` next to `parseShiplog`.
