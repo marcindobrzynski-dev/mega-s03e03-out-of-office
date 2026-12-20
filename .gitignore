@@ -2,3 +2,6 @@ node_modules/
 .wrangler/
 .dev.vars
 challenge-log.md
+
+# Runner attempt patches and failure notes
+.runner-logs/

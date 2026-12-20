@@ -9,8 +9,9 @@ const SHIP_LINE = new RegExp(`^#(\\d+) · (${VERBS.join("|")}) · `);
 const RISK_SEPARATOR = "; ";
 const RISK = /^#\d+ [^;\r\n]+$/;
 
-// Verbs that change nothing on the live address, so they can never be live: ✓.
-const NEVER_LIVE = new Set(["asked", "declined", "closed"]);
+// Verbs that can never be live: ✓ — asked, declined and closed change nothing on the live address;
+// waiting's change is deployed but held back until its condition is met (AGENTS.md).
+const NEVER_LIVE = new Set(["asked", "declined", "closed", "waiting"]);
 
 /**
  * Builds one ship line in the AGENTS.md format. Throws when the input does not fit it.

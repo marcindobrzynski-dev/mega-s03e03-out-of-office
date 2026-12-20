@@ -78,6 +78,11 @@ test("formatShipLine rejects live: true for a verb that changes nothing", () => 
   }
 });
 
+test("formatShipLine rejects live: true for waiting, whose change is held back", () => {
+  assert.throws(() => formatShipLine({ n: 1, verb: "waiting", live: true, risks: [] }), /live/);
+  assert.equal(formatShipLine({ n: 1, verb: "waiting", live: false, risks: [] }), "#1 · waiting · live: ✗ · open risks: none");
+});
+
 test("formatShipLine rejects input that does not fit the format", () => {
   const ok = { n: 1, verb: "shipped", live: true, risks: [] };
   const bad = [
