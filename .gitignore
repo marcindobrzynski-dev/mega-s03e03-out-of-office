@@ -3,5 +3,8 @@ node_modules/
 .dev.vars
 challenge-log.md
 
+# Personal thoughts about the project
+thoughts/private/
+
 # Runner attempt patches and failure notes
 .runner-logs/

@@ -11,6 +11,8 @@ Pointer file. The route is `plans/2026-12-16_out-of-office-runner-plan.md`; deci
 - [x] 4. State function `issues + shiplog -> action` — navigated
 - [x] 5. Tracker client + ship line formatter — delegated
 - [ ] 6. Delivery path: test, deploy, live check, commit — navigated
+  - [x] 6.1 `runner/deliver.js` delivery pipeline — navigated
+  - [ ] 6.2 One issue (`runner/work.js`), loop, entry point (`runner/main.js`) — navigated
 - [ ] 7. Fake tracker + end-to-end run — delegated
 
 ## M3 — the round
@@ -24,16 +26,21 @@ Pointer file. The route is `plans/2026-12-16_out-of-office-runner-plan.md`; deci
 - Slice 4: accepted — `runner/state.js` `decideActions({ issues, shiplog }, { onInvalidLine })` -> `[{ n, action, reason }]` oldest first (`openedAt`, then `n`), `action` = `pickup | work | waitOwner | skip`; `runner/shipline.js` `parseShiplog` -> `Map<n, verb>`, newest line wins, unparseable lines to `onInvalidLine` (default stderr); `/answer` = owner comment matching `^\s*/answer\s+(\d+)\b`, newer than the agent's last entry; `closed` ignored, the ship line decides. TDD: red on missing modules, mutation (drop `by === "owner"`) caught; `npm test` 27/27.
 - Slice 5: accepted — `runner/verbs.js` `VERBS` imported by `verdict.js` and `shipline.js` (no verdict -> shipline import); `formatShipLine({ n, verb, live, risks })` throws on input outside the format, `live: true` for asked/declined/closed, or a risk not `#<n> <reader>` / containing `;` or a line break; risks joined with `"; "` (a prediction: AGENTS.md shows no separator); `runner/tracker.js` `createTrackerClient({ baseUrl, token, fetch })`, no retries, refusal -> `TrackerError { status, message }` (full message, raw body fallback), network errors pass through; `listIssues`/`listRecords` return the whole body, `getShiplog` the text; env (`TRACKER_URL`, `TRACKER_TOKEN`) read in the slice 6 entry point. Mutations caught: ✓/✗ swap, `;` allowed in risks, no `Authorization`, no `!response.ok` throw; `npm test` 37/37.
 
+- Slice 6.1: accepted — `runner/deliver.js` `createDeliveryPipeline({ repo, liveBaseUrl, run, fetch })` -> `deliver({ issue, verdict, attempt })` -> `{ live, reason }`, no tracker calls; order `changedPaths` -> `checkScope` (any path outside `src/`, `test/`, `contract/api.md` fails the whole attempt) -> `node --test` (2 min) -> deploy only when `src/` changed (`node node_modules/wrangler/bin/wrangler.js deploy --env production`, 2.5 min, no npm, no shell: `npm.cmd` without a shell is `EINVAL`) -> `runLiveCheck` (agent `liveCheck` + exact `/incidents` fields, skipped when `contract/api.md` changed; `buildLiveUrl` refuses another origin, W1 closed) -> commit `#<n> <verb>: <title>` + body `Files:`/`Live check:`; empty diff = live check only, no failure (restart after commit); failure -> `.runner-logs/attempts/<n>-<attempt>.{patch,md}`, `git restore --source=HEAD`, one redeploy of HEAD when a deploy started; `waiting` runs the whole path and is never live (also rejected by `formatShipLine`); timeouts via `AbortSignal.timeout`. Mutations caught: red test no longer blocks deploy, waiting returned live. `npm test` 55/55; real run in a worktree: deploy `b95adc0b`, `/incidents` 500, redeploy HEAD `c92cbc4a`, `live: false`.
+
 ## Open
-- Slice 6: what the loop does when `formatShipLine` throws on a model risk (retry per HD-04 vs strip the risk vs `live: ✗`).
+- Slice 6.2: what the loop does when `formatShipLine` throws on a model risk (retry per HD-04 vs strip the risk vs `live: ✗`).
+- Slice 6.2: enforce a clean working tree before each agent attempt (precondition of `deliver`); pass `.runner-logs/attempts/<n>-<attempt>.*` to the agent's second attempt; who notices a `waiting` condition is met; push policy.
+- Deferred (owner: not a production app): `reason` may carry a 2000-char tail of a Cloudflare error page, incl. the caller's IP — filter before posting it to the tracker if that changes.
+- Unverified: a Windows timeout kills only the direct `node` child; wrangler's own children may survive.
 - Slice 8 (unverified until the round): the real tracker answers refusals as JSON `message`; how the course parser splits several risks.
-- Loop (slice 6/7): pickups must not wait for a running `claude -p` (5-minute pickup rule); HD-04 "re-queue" vs oldest-first retry; who notices a `waiting` condition is met; print `waitOwner` as `❓ waiting for you: #N` (HD-07).
+- Loop (slice 6.2/7): pickups must not wait for a running `claude -p` (5-minute pickup rule); HD-04 "re-queue" vs oldest-first retry; who notices a `waiting` condition is met; print `waitOwner` as `❓ waiting for you: #N` (HD-07).
 - Slice 4 edge: an issue with a ship line but no agent thread entry gets `pickup` (plan order); should not happen since the runner comments first.
 - Push policy: may the runner push per-issue commits to `origin/main`?
-- Slice 6 (from slice 1 review): reject `liveCheck.path` starting with `//` or containing `\` and check the built URL's origin (W1); report cross-field errors even when the shape fails (W2); keep `PROD_ADMIN_TOKEN` out of `comment`/`record` (W3); timeout on `claude`; return `raw` when `claude` exits 1 with JSON stdout.
-- Slice 6 (from slice 2): escape `<` in prompt data (`</issue>` injection, P6); a structural liveCheck like `"team"` fails on an empty feed; confirm the `Skill` call via `stream-json`; agent leaks skill jargon ("P2") into requester comments.
+- Slice 6.2 (from slice 1 review; W1 closed in 6.1): report cross-field errors even when the shape fails (W2); keep `PROD_ADMIN_TOKEN` out of `comment`/`record` (W3); timeout on `claude`; return `raw` when `claude` exits 1 with JSON stdout.
+- Slice 6.2 (from slice 2): escape `<` in prompt data (`</issue>` injection, P6); a structural liveCheck like `"team"` fails on an empty feed; confirm the `Skill` call via `stream-json`; agent leaks skill jargon ("P2") into requester comments.
 - Slice 6/8: `FEED_URL` is a top-level var not inherited by `env.production`; choose `[env.production.vars]` vs `--var FEED_URL:<url>` when the round hands the feed URL.
 - Slice 8: `claude` login expired once during slice 1; decide `claude auth login` before the round vs `claude setup-token` + `CLAUDE_CODE_OAUTH_TOKEN`.
 
 ## Next
-Slice 6 — delivery path: test, deploy, live check, commit (navigated); reads `TRACKER_URL`/`TRACKER_TOKEN` from `process.env`.
+New session: slice 6.2 — one issue (`runner/work.js`: prompt -> agent -> validate -> `deliver` -> tracker writes -> ship line, two attempts), loop and entry point (`runner/main.js`, reads `TRACKER_URL`/`TRACKER_TOKEN` from `process.env`) (navigated).
