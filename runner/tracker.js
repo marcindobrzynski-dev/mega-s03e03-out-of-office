@@ -2,6 +2,8 @@
 // Configuration comes from the caller; the runner's entry point reads TRACKER_URL and TRACKER_TOKEN
 // from process.env. No retries: the loop derives everything from the tracker again a minute later.
 
+const DEFAULT_TIMEOUT_MS = 15_000;
+
 /** A call the tracker refused: its HTTP status and its full `message` (or raw body when it has none). */
 export class TrackerError extends Error {
   constructor(status, message) {
@@ -11,10 +13,7 @@ export class TrackerError extends Error {
   }
 }
 
-/**
- * @param {{ baseUrl: string, token: string, fetch?: typeof globalThis.fetch }} options
- */
-export function createTrackerClient({ baseUrl, token, fetch = globalThis.fetch }) {
+export function createTrackerClient({ baseUrl, token, fetch = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   const root = baseUrl.replace(/\/+$/, "");
 
   async function call(method, path, body) {
@@ -25,6 +24,7 @@ export function createTrackerClient({ baseUrl, token, fetch = globalThis.fetch }
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const text = await response.text();
 

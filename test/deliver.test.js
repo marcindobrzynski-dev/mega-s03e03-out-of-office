@@ -20,6 +20,8 @@ const verdict = (overrides = {}) => ({
 // `git status --porcelain=v1 -uall -z` output for the given entries, e.g. [" M src/index.js"].
 const porcelain = (...entries) => entries.map((e) => `${e}\0`).join("");
 
+const byId = (path) => verdict({ liveCheck: { path, expectStatus: 200, expectBodyIncludes: [], describe: "one incident" } });
+
 /**
  * A fake `run`: records every command as "git status", "test", "deploy" ...
  * `answers` maps such a label to `{ code, stdout }` or to a function returning it.
@@ -57,8 +59,8 @@ function fakeFetch(routes = {}) {
 
 async function pipeline({ run, fetch }) {
   const repo = await mkdtemp(join(tmpdir(), "deliver-"));
-  const deliver = createDeliveryPipeline({ repo, liveBaseUrl: LIVE, run, fetch });
-  return { deliver, repo };
+  const { deliver, discardAttempt } = createDeliveryPipeline({ repo, liveBaseUrl: LIVE, run, fetch });
+  return { deliver, discardAttempt, repo };
 }
 
 test("findOutOfScope keeps only paths outside src/, test/ and contract/api.md", () => {
@@ -280,4 +282,204 @@ test("a command that times out fails the attempt", async () => {
 
   assert.equal(result.live, false);
   assert.match(result.reason, /timed out/);
+});
+
+test("waiting is a success that is not live", async () => {
+  const git = fakeRun({ "git status": { stdout: porcelain(" M src/index.js") } });
+  const { deliver } = await pipeline({ run: git.run, fetch: fakeFetch().fetch });
+
+  const result = await deliver({ issue: ISSUE, verdict: verdict({ verb: "waiting" }), attempt: 1 });
+
+  assert.equal(result.success, true, result.reason);
+  assert.equal(result.live, false);
+  assert.equal(result.patchPath, undefined);
+});
+
+test("a shipped change and an empty diff with a passing live check are successes without a patch", async () => {
+  for (const stdout of [porcelain(" M src/index.js"), ""]) {
+    const git = fakeRun({ "git status": { stdout } });
+    const { deliver } = await pipeline({ run: git.run, fetch: fakeFetch().fetch });
+
+    const result = await deliver({ issue: ISSUE, verdict: verdict(), attempt: 1 });
+
+    assert.equal(result.success, true, result.reason);
+    assert.equal(result.live, true);
+    assert.equal(result.patchPath, undefined);
+  }
+});
+
+test("a failed delivery is no success and names its patch", async () => {
+  const git = fakeRun({ "git status": { stdout: porcelain(" M src/index.js") }, test: { code: 1 } });
+  const { deliver, repo } = await pipeline({ run: git.run, fetch: fakeFetch().fetch });
+
+  const result = await deliver({ issue: ISSUE, verdict: verdict(), attempt: 3 });
+
+  assert.equal(result.success, false);
+  assert.equal(result.patchPath, ".runner-logs/attempts/4-3.patch");
+  await readFile(join(repo, result.patchPath));
+});
+
+test("a failed redeploy of HEAD is no success and names its patch", async () => {
+  const git = fakeRun({ "git status": { stdout: porcelain(" M src/index.js") }, deploy: { code: 1 } });
+  const { deliver } = await pipeline({ run: git.run, fetch: fakeFetch().fetch });
+
+  const result = await deliver({ issue: ISSUE, verdict: verdict(), attempt: 1 });
+
+  assert.equal(result.success, false);
+  assert.equal(result.patchPath, ".runner-logs/attempts/4-1.patch");
+});
+
+test("a failure with an empty diff has no patch", async () => {
+  const git = fakeRun({ "git status": { stdout: "" } });
+  const live = fakeFetch({ "/incidents": { status: 500, body: "boom" } });
+  const { deliver } = await pipeline({ run: git.run, fetch: live.fetch });
+
+  const result = await deliver({ issue: ISSUE, verdict: verdict(), attempt: 1 });
+
+  assert.equal(result.success, false);
+  assert.equal(result.patchPath, undefined);
+});
+
+test("a failed cleanup names the patch only when it was written", async () => {
+  const cases = [
+    { broken: "git restore", patchPath: ".runner-logs/attempts/4-1.patch" },
+    { broken: "git diff", patchPath: undefined },
+  ];
+
+  for (const { broken, patchPath } of cases) {
+    const git = fakeRun({
+      "git status": { stdout: porcelain(" M src/index.js") },
+      test: { code: 1 },
+      [broken]: { code: 128, stderr: "index.lock exists" },
+    });
+    const { deliver } = await pipeline({ run: git.run, fetch: fakeFetch().fetch });
+
+    const result = await deliver({ issue: ISSUE, verdict: verdict(), attempt: 1 });
+
+    assert.equal(result.success, false);
+    assert.match(result.reason, /cleanup failed: .*index\.lock/);
+    assert.equal(result.patchPath, patchPath, broken);
+  }
+});
+
+test("discardAttempt saves every changed path, in scope or not, and restores HEAD", async () => {
+  const commands = [];
+  const git = fakeRun({
+    "git status": { stdout: porcelain(" M src/index.js", "?? notes.md") },
+    "git diff": { stdout: "the diff\n" },
+  });
+  const run = async (cmd, args, opts) => {
+    commands.push(args);
+    return git.run(cmd, args, opts);
+  };
+  const { discardAttempt, repo } = await pipeline({ run, fetch: fakeFetch().fetch });
+
+  const result = await discardAttempt({ issue: ISSUE, attempt: 2, reason: "agent timed out" });
+
+  assert.deepEqual(result, { patchPath: ".runner-logs/attempts/4-2.patch" });
+  assert.deepEqual(git.calls, ["git status", "git add", "git diff", "git restore"]);
+  assert.deepEqual(commands.at(-1), ["restore", "--source=HEAD", "--staged", "--worktree", "--", "src/index.js", "notes.md"]);
+  assert.equal(await readFile(join(repo, result.patchPath), "utf8"), "the diff\n");
+  assert.match(await readFile(join(repo, ".runner-logs/attempts/4-2.md"), "utf8"), /Failed: agent timed out\n\nChanged: src\/index\.js, notes\.md/);
+});
+
+test("discardAttempt with no change writes nothing and runs only git status", async () => {
+  const git = fakeRun({ "git status": { stdout: "" } });
+  const { discardAttempt, repo } = await pipeline({ run: git.run, fetch: fakeFetch().fetch });
+
+  const result = await discardAttempt({ issue: ISSUE, attempt: 1, reason: "invalid verdict" });
+
+  assert.equal(result.patchPath, undefined);
+  assert.deepEqual(git.calls, ["git status"]);
+  assert.deepEqual(await readdir(repo), []);
+});
+
+test("discardAttempt rejects when git fails, because the tree may still be dirty", async () => {
+  for (const broken of ["git status", "git restore"]) {
+    const git = fakeRun({
+      "git status": { stdout: porcelain(" M src/index.js") },
+      [broken]: { code: 128, stdout: porcelain(" M src/index.js"), stderr: "index.lock exists" },
+    });
+    const { discardAttempt } = await pipeline({ run: git.run, fetch: fakeFetch().fetch });
+
+    await assert.rejects(discardAttempt({ issue: ISSUE, attempt: 1, reason: "x" }), new RegExp(`${broken} failed: index\\.lock`));
+  }
+});
+
+test("{id} in the liveCheck path becomes the first production incident id, encoded", async () => {
+  const cases = [
+    { id: "INC-1", encoded: "INC-1" },
+    { id: "a/b c?$&", encoded: "a%2Fb%20c%3F%24%26" },
+  ];
+
+  for (const { id, encoded } of cases) {
+    const git = fakeRun({ "git status": { stdout: porcelain(" M src/index.js") } });
+    const live = fakeFetch({ "/incidents": { body: { incidents: [{ ...INCIDENT, id }, { ...INCIDENT, id: "INC-2" }] } } });
+    const { deliver } = await pipeline({ run: git.run, fetch: live.fetch });
+
+    const result = await deliver({ issue: ISSUE, verdict: byId("/incidents/{id}?again={id}"), attempt: 1 });
+
+    assert.equal(result.success, true, result.reason);
+    assert.deepEqual(live.urls, [
+      `${LIVE}/incidents`,
+      `${LIVE}/incidents/${encoded}?again=${encoded}`,
+      `${LIVE}/incidents`,
+    ]);
+  }
+});
+
+test("a failed live check names the resolved path", async () => {
+  const cases = [
+    { answer: { status: 404, body: "{}" }, includes: [], reason: /live check \/incidents\/INC-1 answered 404/ },
+    { answer: { body: "{}" }, includes: ["booking"], reason: /live check \/incidents\/INC-1 body lacks "booking"/ },
+  ];
+
+  for (const { answer, includes, reason } of cases) {
+    const git = fakeRun({ "git status": { stdout: porcelain(" M src/index.js") } });
+    const live = fakeFetch({ "/incidents/INC-1": answer });
+    const { deliver } = await pipeline({ run: git.run, fetch: live.fetch });
+    const input = byId("/incidents/{id}");
+    input.liveCheck.expectBodyIncludes = includes;
+
+    const result = await deliver({ issue: ISSUE, verdict: input, attempt: 1 });
+
+    assert.equal(result.success, false);
+    assert.match(result.reason, reason);
+  }
+});
+
+test("{id} without a usable production incident fails the delivery", async () => {
+  const cases = [
+    { answer: { body: { incidents: [] } }, reason: /no incident/ },
+    { answer: { body: { incidents: [{ ...INCIDENT, id: "" }] } }, reason: /first incident has no usable id/ },
+    { answer: { body: { incidents: [{ ...INCIDENT, id: 7 }] } }, reason: /first incident has no usable id/ },
+    { answer: { body: { incidents: [null] } }, reason: /first incident has no usable id/ },
+    { answer: { body: {} }, reason: /no incidents array/ },
+    { answer: { body: "<html>" }, reason: /not JSON/ },
+    { answer: { status: 502, body: "bad gateway" }, reason: /\/incidents answered 502/ },
+  ];
+
+  for (const { answer, reason } of cases) {
+    const git = fakeRun({ "git status": { stdout: porcelain(" M src/index.js") } });
+    const live = fakeFetch({ "/incidents": answer });
+    const { deliver } = await pipeline({ run: git.run, fetch: live.fetch });
+
+    const result = await deliver({ issue: ISSUE, verdict: byId("/incidents/{id}"), attempt: 1 });
+
+    assert.equal(result.success, false);
+    assert.match(result.reason, reason);
+    assert.match(result.reason, /live check \/incidents\/\{id\}/);
+    assert.deepEqual(live.urls, [`${LIVE}/incidents`]);
+  }
+});
+
+test("a liveCheck path without {id} makes no extra request", async () => {
+  const git = fakeRun({ "git status": { stdout: porcelain(" M src/index.js") } });
+  const live = fakeFetch();
+  const { deliver } = await pipeline({ run: git.run, fetch: live.fetch });
+
+  const result = await deliver({ issue: ISSUE, verdict: byId("/incidents/INC-1"), attempt: 1 });
+
+  assert.equal(result.success, true, result.reason);
+  assert.deepEqual(live.urls, [`${LIVE}/incidents/INC-1`, `${LIVE}/incidents`]);
 });

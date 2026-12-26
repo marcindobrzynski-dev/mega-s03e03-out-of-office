@@ -6,5 +6,8 @@ challenge-log.md
 # Personal thoughts about the project
 thoughts/private/
 
+# Local configuration of the md-overview skill
+.agents/memory/
+
 # Runner attempt patches and failure notes
 .runner-logs/

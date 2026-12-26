@@ -8,7 +8,10 @@ const LiveCheckSchema = z
     path: z
       .string()
       .refine((p) => p.startsWith("/"), { message: 'must start with "/"' })
-      .describe('Path on the live address, with query, no host. Starts with "/", e.g. "/incidents?since=2026-12-16".'),
+      .describe(
+        'Path on the live address, with query, no host. Starts with "/", e.g. "/incidents?since=2026-12-16". ' +
+          '{id} is replaced with the id of an existing production incident, e.g. "/incidents/{id}"; use it instead of inventing an id.',
+      ),
     expectStatus: z.number().int().describe("HTTP status the live answer must have, e.g. 200."),
     expectBodyIncludes: z
       .array(z.string())

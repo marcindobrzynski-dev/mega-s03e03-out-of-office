@@ -6,12 +6,24 @@ import { createTrackerClient, TrackerError } from "../runner/tracker.js";
 function fakeFetch(...responses) {
   const calls = [];
   const fetch = async (url, init = {}) => {
-    calls.push({ url, method: init.method ?? "GET", headers: init.headers ?? {}, body: init.body });
+    calls.push({ url, method: init.method ?? "GET", headers: init.headers ?? {}, body: init.body, signal: init.signal });
     const { status = 200, body = { ok: true } } = responses.shift() ?? {};
     const text = typeof body === "string" ? body : JSON.stringify(body);
     return new Response(text, { status });
   };
   return { fetch, calls };
+}
+
+// A fetch that never answers and rejects only when its signal aborts. The timer keeps the event loop alive
+// (AbortSignal.timeout does not) and turns a missing signal into a failure instead of a hang.
+function hangingFetch(url, { signal } = {}) {
+  return new Promise((_, reject) => {
+    const guard = setTimeout(() => reject(new Error("fetch was never aborted")), 1000);
+    signal?.addEventListener("abort", () => {
+      clearTimeout(guard);
+      reject(signal.reason);
+    });
+  });
 }
 
 const client = (fake) => createTrackerClient({ baseUrl: "https://tracker.test/round/", token: "t0k", fetch: fake.fetch });
@@ -85,3 +97,25 @@ test("a refused call without a JSON message keeps the raw body as the message", 
   assert.equal(error.status, 502);
   assert.equal(error.message, "Bad Gateway from upstream");
 });
+
+test("every request carries an AbortSignal", async () => {
+  const fake = fakeFetch({}, {}, {});
+  const tracker = client(fake);
+  await tracker.listIssues();
+  await tracker.postComment(4, "On it.");
+  await tracker.putRecord("0007-sort", "x");
+  assert.equal(fake.calls.length, 3);
+  for (const { signal } of fake.calls) assert.ok(signal instanceof AbortSignal);
+});
+
+for (const [name, run] of [
+  ["GET", (tracker) => tracker.listIssues()],
+  ["POST", (tracker) => tracker.postComment(4, "On it.")],
+]) {
+  test(`a ${name} that never answers rejects with fetch's TimeoutError`, async () => {
+    const tracker = createTrackerClient({ baseUrl: "https://tracker.test", token: "t0k", fetch: hangingFetch, timeoutMs: 20 });
+    const error = await run(tracker).catch((e) => e);
+    assert.equal(error.name, "TimeoutError");
+    assert.ok(!(error instanceof TrackerError));
+  });
+}
