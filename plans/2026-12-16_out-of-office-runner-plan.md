@@ -53,9 +53,12 @@ asked -> `/answer` -> accepted, second failure -> `live: ✗`.
 5. ✅ Tracker client + ship line formatter — delegated, TDD.
    Verify: the ship line matches the literal format in `AGENTS.md`.
 6. Delivery path: test -> deploy -> live check -> commit; reject a diff outside `src/`, `test/`,
-   `contract/api.md` — **navigated**, in two steps:
+   `contract/api.md` — **navigated**, in three steps:
    - 6.1 ✅ `runner/deliver.js` (`createDeliveryPipeline`).
      Verify: a red test blocks the deploy; an out-of-scope diff is discarded.
+   - 6.1a ✅ Groundwork for the `runner/work.js` loop: escaped prompt data, `previousFailure`, agent timeout,
+     shared `runCommand`, `isRepoClean`.
+     Verify: tracker text cannot close a prompt tag; a hanging agent is stopped with a timeout error.
    - 6.2 One issue (`runner/work.js`), the loop and the entry point (`runner/main.js`).
      Verify: a validated verdict ends in the tracker writes and one ship line.
 7. Fake tracker + end-to-end run — delegated.
