@@ -20,3 +20,4 @@ Two kinds of decisions live around this repo. Keep them apart: they have differe
 | [HD-05](harness/HD-05-live-means-verified.md) | `live: ✓` only after tests pass and the live address answers as expected | Q9, Q9′, Q13 |
 | [HD-06](harness/HD-06-skill-as-principles.md) | The triage skill is written as principles; hard limits live in the runner | Q4, S1–S6, S6′ |
 | [HD-07](harness/HD-07-owner-signals-stay-local.md) | The owner is signalled only in the runner's terminal | Q14 |
+| [HD-08](harness/HD-08-claude-failure-stops-the-runner.md) | When `claude` itself fails, the runner stops and the owner fixes it | slice 6.2 brief, D2 |
