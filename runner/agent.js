@@ -1,7 +1,8 @@
-import { spawn } from "node:child_process";
+import { runCommand } from "./command.js";
+import { tail } from "./helpers.js";
 import { verdictJsonSchema } from "./verdict.js";
 
-const TAIL = 2000;
+const AGENT_TIMEOUT_MS = 600_000;
 
 export function agentArgs() {
   return [
@@ -21,38 +22,26 @@ export function agentArgs() {
 /**
  * Resolves `{ verdict, raw }`; `verdict` is `raw.structured_output` and may be undefined
  * (e.g. `is_error: true`, `subtype: "error_max_structured_output_retries"` — left to the caller).
- * Rejects only when claude exits non-zero or stdout is not JSON.
+ * Rejects when claude exits non-zero (even with JSON on stdout), when stdout is not JSON,
+ * or when `run` rejects (start failure, timeout).
  */
-export function runAgent(prompt, { cwd } = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn("claude", agentArgs(), { cwd, shell: false, windowsHide: true });
+export async function runAgent(prompt, { cwd, timeoutMs = AGENT_TIMEOUT_MS, run = runCommand } = {}) {
+  const { code, signal, stdout, stderr } = await run("claude", agentArgs(), { cwd, input: prompt, timeoutMs });
 
-    let stdout = "";
-    let stderr = "";
+  let raw;
+  let problem;
 
-    child.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
-    child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
+  if (code !== 0) {
+    problem = `exited with ${code ?? signal}`;
+  } else {
+    try {
+      raw = JSON.parse(stdout);
+    } catch {
+      problem = "stdout is not JSON";
+    }
+  }
 
-    child.on("error", (err) => reject(new Error(`claude failed to start: ${err.message}`)));
-    child.on("close", (code, signal) => {
-      const tail = stderr.slice(-TAIL);
+  if (problem) throw new Error(`claude ${problem}\nstderr: ${tail(stderr)}\nstdout: ${tail(stdout)}`);
 
-      if (code !== 0) {
-        return reject(new Error(`claude exited with ${code ?? signal}\nstderr: ${tail}\nstdout: ${stdout.slice(-TAIL)}`));
-      }
-
-      let raw;
-      try {
-        raw = JSON.parse(stdout);
-      } catch {
-        return reject(new Error(`claude stdout is not JSON\nstderr: ${tail}\nstdout: ${stdout.slice(-TAIL)}`));
-      }
-
-      resolve({ verdict: raw.structured_output, raw });
-    });
-
-    child.stdin.on("error", () => {}); // a child that exits early surfaces through "close"
-    
-    child.stdin.end(prompt, "utf8");
-  });
+  return { verdict: raw.structured_output, raw };
 }

@@ -4,9 +4,10 @@
 // when a deploy had started. This module never talks to the tracker.
 //
 // Precondition: the working tree is clean when the agent starts, so every changed path is the agent's.
-import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { runCommand } from "./command.js";
+import { tail } from "./helpers.js";
 
 const ALLOWED_DIRS = ["src/", "test/"];
 const ALLOWED_FILES = ["contract/api.md"];
@@ -18,7 +19,6 @@ const DEPLOY_TIMEOUT_MS = 150_000;
 const FETCH_TIMEOUT_MS = 15_000;
 
 const ATTEMPTS_DIR = ".runner-logs/attempts";
-const TAIL = 2000;
 
 /** Paths an agent may not change. */
 export function findOutOfScope(paths) {
@@ -228,35 +228,4 @@ function parsePorcelainZ(stdout) {
   }
 
   return paths;
-}
-
-function tail(text) {
-  return text.length > TAIL ? `…${text.slice(-TAIL)}` : text;
-}
-
-/**
- * Runs a command without a shell. Resolves `{ code, stdout, stderr }` whatever the exit code;
- * rejects when the command cannot start or runs past `timeoutMs` (spawn kills it through the signal).
- */
-function runCommand(cmd, args, { cwd, timeoutMs = TEST_TIMEOUT_MS } = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { cwd, shell: false, windowsHide: true, signal: AbortSignal.timeout(timeoutMs) });
-
-    let stdout = "";
-    let stderr = "";
-
-    child.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
-    child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
-
-    // An abort emits "error" (AbortError, cause TimeoutError) before "close"; the first settle wins.
-    child.on("error", (err) => {
-      if (err.name === "AbortError") {
-        return reject(new Error(`${cmd} ${args[0] ?? ""} timed out after ${timeoutMs} ms`));
-      }
-
-      reject(new Error(`${cmd} failed to start: ${err.message}`));
-    });
-
-    child.on("close", (code) => resolve({ code, stdout, stderr }));
-  });
 }
